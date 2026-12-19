@@ -30,8 +30,3 @@ All architectural specifications, schemas, conventions, and progress logs are ma
 - [API Documentation](docs/API_DOCUMENTATION.md) — Versioning, endpoint taxonomy, conventions, and auth model
 - [Development Roadmap](docs/DEVELOPMENT_ROADMAP.md) — Phased implementation plan, deliverables, and testing gates
 - [Development Log](docs/DEVELOPMENT_LOG.md) — Daily session log, decisions made, and open questions
-
-## Current Status
-
-- **Phase 0 (Day 1)**: Architecture, module design, monorepo structure, and foundation documentation completed.
-- **Next**: Phase 1 – Repository scaffolding, Dockerized PostgreSQL/Redis, FastAPI/Vite skeleton, and authentication foundation.
