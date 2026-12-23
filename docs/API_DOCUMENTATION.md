@@ -123,13 +123,46 @@ Standard HTTP codes: `200`, `201`, `204`, `400` (domain/business rule error), `4
 
 ---
 
-## 5. Authentication & Authorization Approach
+## 5. Authentication & Authorization Approach (Implemented – Day 5B–5D)
 
-1. **Token Architecture**:
-   - **Access Token (JWT, HS256/RS256)**: Short TTL (`15 min`), sent via `Authorization: Bearer <token>`. Contains `sub` (user ID), `user_type`, `role`, and `jti`.
-   - **Refresh Token**: Cryptographically random opaque token (`14 days` TTL), stored in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie scoped to `/api/v1/auth`. Rotated on every `/auth/refresh` call; token reuse revokes the entire token family.
-2. **Authorization (RBAC)**:
-   - Public storefront routes require no token.
-   - Customer routes require `user_type == "customer"` (or staff testing in storefront) and enforce resource ownership (`order.customer_id == current_customer.id`).
-   - Admin routes use declarative dependencies: `Depends(require_permissions("inventory:write"))`.
-3. **CORS & Security Headers**: Strict allowlist of frontend origins (`VITE_ALLOWED_ORIGINS`), CSRF-safe cookie handling (`SameSite=Lax` + custom header/origin check on refresh), and Redis-backed rate limiting on `/auth/login` and `/store/ai/chat`.
+1. **Implemented Auth Endpoints (`/api/v1/auth/*`)**:
+   - `POST /api/v1/auth/register` (`201 Created`): Public customer registration (`full_name`, `email`, optional `phone_number`, `password`). Enforces `ConfigDict(extra="forbid")` (rejecting role injection), normalizes email to lowercase, hashes passwords with Argon2id, checks duplicate email/phone (`409 Conflict`), and always assigns `CUSTOMER`.
+   - `POST /api/v1/auth/login` (`200 OK`): Validates email/password against Argon2id hash, rejects inactive users (`403 Forbidden`), updates `last_login_at`, returns a short-lived JWT access token (`access_token`, `token_type="bearer"`, `expires_in`, safe `user` profile), and sets the opaque refresh token in an `HttpOnly` cookie.
+   - `GET /api/v1/auth/me` (`200 OK`): Validates `Authorization: Bearer <token>`, loads the active user from PostgreSQL, and returns `UserPublicResponse` (never exposing `hashed_password` or raw tokens).
+   - `POST /api/v1/auth/refresh` (`200 OK`): Validates CSRF `Origin`/`Referer`, reads the `HttpOnly` refresh cookie, locks the `refresh_tokens` row (`SELECT ... FOR UPDATE`), checks expiration and revocation (revoking the entire `family_id` on token reuse), rotates to a new refresh token + cookie, and issues a fresh JWT access token.
+   - `POST /api/v1/auth/logout` (`200 OK`): Validates CSRF `Origin`/`Referer`, revokes the matching `refresh_tokens` row (`revoked_at = now()`), and clears the `HttpOnly` cookie.
+
+2. **Protected RBAC Demonstration Endpoints (`/api/v1/access-check/*`)**:
+   - `GET /api/v1/access-check/customer`: Requires active authenticated `CUSTOMER`, `STAFF`, or `ADMIN`.
+   - `GET /api/v1/access-check/staff`: Requires active authenticated `STAFF` or `ADMIN`.
+   - `GET /api/v1/access-check/admin`: Requires active authenticated `ADMIN`.
+
+3. **Token Lifecycle & Cookie Security Configuration**:
+   - **Access Token (JWT, `HS256`)**: Controlled by `JWT_SECRET_KEY` (required, >= 32 chars, never hardcoded), `JWT_ALGORITHM`, and `ACCESS_TOKEN_EXPIRE_MINUTES` (default `15`). Claims: `sub`, `role`, `type="access"`, `jti`, `iat`, `exp`. Authorization dependencies (`get_current_user`, `get_current_active_user`, `require_roles(...)`) always read the user's `role` and `is_active` from PostgreSQL—never trusting client-supplied or unverified claims.
+   - **Refresh Token Cookie**: Controlled by `REFRESH_TOKEN_EXPIRE_DAYS` (`14`), `REFRESH_COOKIE_NAME` (`de_refresh_token`), `REFRESH_COOKIE_PATH` (`/api/v1/auth`), `REFRESH_COOKIE_SECURE` (`false` in local HTTP dev, `true` in production HTTPS), `REFRESH_COOKIE_SAMESITE` (`lax`), and optional `REFRESH_COOKIE_DOMAIN`. Only SHA-256 hashes (`token_hash`) are stored in PostgreSQL.
+   - **CSRF Protection**: `verify_csrf_origin` validates `Origin` / `Referer` headers on cookie-authenticated endpoints (`/refresh`, `/logout`) against `CORS_ORIGINS` and the request host.
+
+---
+
+## 6. Product Catalogue Endpoints (Implemented – Day 6)
+
+All public read endpoints return only active (`is_active = true`) records using SQL `COUNT` + `OFFSET`/`LIMIT` pagination (`{ "data": [...], "meta": { page, page_size, total_items, total_pages } }`). All write endpoints require `ADMIN` or `STAFF` roles via `require_roles(UserRole.ADMIN, UserRole.STAFF)`.
+
+| Resource | Endpoint | Access | Notes |
+| :--- | :--- | :--- | :--- |
+| **Categories** | `GET /api/v1/categories` | Public | Paginated active categories (`page`, `page_size`) |
+| **Categories** | `GET /api/v1/categories/{category_id}` | Public | Active category details (`404` if missing/inactive) |
+| **Categories** | `POST /api/v1/categories` | `ADMIN` / `STAFF` | Create category; rejects duplicate name/slug (`409`) |
+| **Categories** | `PUT /api/v1/categories/{category_id}` | `ADMIN` / `STAFF` | Update category preserving omitted optional fields |
+| **Categories** | `DELETE /api/v1/categories/{category_id}` | `ADMIN` / `STAFF` | Soft deactivation; blocked (`409`) if active products or subcategories depend on it |
+| **Brands** | `GET /api/v1/brands` | Public | Paginated active brands (`page`, `page_size`) |
+| **Brands** | `GET /api/v1/brands/{brand_id}` | Public | Active brand details (`404` if missing/inactive) |
+| **Brands** | `POST /api/v1/brands` | `ADMIN` / `STAFF` | Create brand; rejects duplicate name/slug (`409`) |
+| **Brands** | `PUT /api/v1/brands/{brand_id}` | `ADMIN` / `STAFF` | Update brand preserving omitted optional fields |
+| **Brands** | `DELETE /api/v1/brands/{brand_id}` | `ADMIN` / `STAFF` | Soft deactivation preserving existing product `brand_id` links |
+| **Products** | `GET /api/v1/products` | Public | Active products with `search` (name / model number), `category_id`, `brand_id`, `min_price`, `max_price`, `sort` (`newest`, `name_asc`, `name_desc`, `price_asc`, `price_desc`), and pagination |
+| **Products** | `GET /api/v1/products/slug/{slug}` | Public | Active product details with category & brand summaries |
+| **Products** | `GET /api/v1/products/{product_id}` | Public | Active product details with category & brand summaries |
+| **Products** | `POST /api/v1/products` | `ADMIN` / `STAFF` | Create product with `Decimal` `mrp`/`selling_price`, `JSONB` specs, unique SKU/slug, and FK checks |
+| **Products** | `PUT /api/v1/products/{product_id}` | `ADMIN` / `STAFF` | Update product preserving omitted fields and enforcing `selling_price <= mrp` |
+| **Products** | `DELETE /api/v1/products/{product_id}` | `ADMIN` / `STAFF` | Soft deactivation (`is_active = false`), preserving historical references |

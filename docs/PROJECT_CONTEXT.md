@@ -64,14 +64,16 @@ The platform unifies three interconnected pillars on a single backend and Postgr
 
 ## 5. Current Development Status
 
-- **Current Phase**: Phase 1 – User Model & Password Security Foundation (Day 5A)
+- **Current Phase**: Phase 1 – Complete Backend Authentication, Session Management & RBAC (Day 5B–5D)
 - **Completed**:
   - **Day 1**: Modular Monolith architecture, module boundaries, monorepo design, 8-phase roadmap, and core `docs/` suite created.
   - **Day 2**: Root monorepo scaffolding (`frontend/`, `backend/`, `docs/`, `scripts/`, `.gitignore`), minimal FastAPI application with `/api/v1/health` and environment config (`backend/.env.example`), and minimal React + TypeScript + Vite skeleton (`frontend/`) initialized and verified locally.
-  - **Day 3**: PostgreSQL configuration (`DATABASE_URL` in `backend/.env.example` and `app/core/config.py`), SQLAlchemy 2.x async foundation (`app/core/database.py`), Alembic initialization (`alembic.ini`, `alembic/env.py`), and `GET /api/v1/health/db` connectivity endpoint added; local `backend/.env` configured and PostgreSQL connectivity confirmed (`200 OK` under Uvicorn).
+  - **Day 3**: PostgreSQL configuration (`DATABASE_URL` in `backend/.env.example` and `app/core/config.py`), SQLAlchemy 2.x async foundation (`app/core/database.py`), Alembic initialization (`alembic.ini`, `alembic/env.py`), and `GET /api/v1/health/db` connectivity endpoint added; local `backend/.env` configured and PostgreSQL connectivity confirmed.
   - **Day 4**: Refined `docs/DATABASE_SCHEMA.md`, implemented `Category`, `Brand`, and `Product` SQLAlchemy 2.x models in `backend/app/models/`, wired metadata registration into `alembic/env.py`, generated and applied Alembic migration `7a62ca1dc180_create_categories_brands_products.py`, and verified catalogue model tests.
-  - **Day 5A**: Implemented `User` SQLAlchemy 2.x model and `UserRole` (`CUSTOMER`, `ADMIN`, `STAFF`) in `backend/app/models/user.py`, Argon2id password security utilities in `backend/app/core/security.py`, generated and applied Alembic migration `d83e3456d2ca_create_users_table.py`, and verified all 19 Pytest tests.
-- **Next Immediate Step (Day 5B)**: Implement JWT access/refresh token utilities, refresh token persistence, and authentication endpoints (`/api/v1/auth/*`).
+  - **Day 5A**: Implemented `User` SQLAlchemy 2.x model and `UserRole` (`CUSTOMER`, `ADMIN`, `STAFF`) in `backend/app/models/user.py`, Argon2id password security utilities in `backend/app/core/security.py`, and migration `d83e3456d2ca_create_users_table.py`.
+  - **Day 5B + 5C + 5D**: Completed backend authentication, refresh-token session management, and RBAC authorization: `RefreshToken` model + migration `6989e1363d9e_create_refresh_tokens_table.py`, Pydantic auth schemas (`app/schemas/auth.py`), JWT + SHA-256 refresh helpers (`app/core/security.py`), auth business service (`app/services/auth_service.py`), `/api/v1/auth/*` endpoints (`register`, `login`, `me`, `refresh`, `logout`) with HttpOnly cookie rotation & CSRF origin check, reusable RBAC dependencies (`app/core/dependencies.py`), protected demo routes (`/api/v1/access-check/*`), and 30 passing Pytest tests using an isolated `dariyalal_electronics_test` database.
+  - **Day 6**: Implemented Product Catalogue backend APIs (`/api/v1/categories`, `/api/v1/brands`, `/api/v1/products`) with Pydantic schemas (`app/schemas/catalogue.py`), service layer (`app/services/catalogue_service.py`), SQL-level search/filtering/sorting/pagination, `ADMIN`/`STAFF` RBAC protection on writes, safe soft deactivation, and 34 passing Pytest tests (zero new DB migrations required).
+- **Next Immediate Step (Day 7)**: Implement frontend auth/catalogue integration or next scheduled backend module per roadmap.
 
 ---
 

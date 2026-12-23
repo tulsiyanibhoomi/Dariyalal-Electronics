@@ -1,6 +1,23 @@
 # Dariyalal Electronics – High-Level Database Schema
 
-> **Status**: Incremental Implementation — **Phase 1 (Day 5A)**: Core Product Catalogue models (`categories`, `brands`, `products`) and `users` model implemented in SQLAlchemy 2.x; remaining domain tables remain conceptual designs for upcoming phases.
+> **Status**: Incremental Implementation — **Phase 1 (Day 5B–5D)**: `categories`, `brands`, `products`, `users`, and `refresh_tokens` tables implemented and migrated; remaining domain tables remain conceptual designs for upcoming phases.
+
+### 2.5 `refresh_tokens` (Day 5C)
+- **Purpose**: Server-side session persistence for opaque refresh tokens supporting rotation, expiration, logout revocation, and family-wide reuse detection.
+- **Columns**:
+  - `id` (`UUID`, PK)
+  - `user_id` (`UUID`, FK $\rightarrow$ `users.id` `ON DELETE CASCADE`, NOT NULL, INDEX)
+  - `token_hash` (`VARCHAR(64)`, NOT NULL, UNIQUE, INDEX — SHA-256 hex digest; raw tokens are never stored)
+  - `family_id` (`UUID`, NOT NULL, INDEX — groups rotated tokens belonging to the same login session)
+  - `replaced_by_token_id` (`UUID`, FK $\rightarrow$ `refresh_tokens.id` `ON DELETE SET NULL`, NULL)
+  - `expires_at` (`TIMESTAMPTZ`, NOT NULL, INDEX)
+  - `created_at` (`TIMESTAMPTZ`, NOT NULL, DEFAULT `now()`)
+  - `revoked_at` (`TIMESTAMPTZ`, NULL)
+  - `user_agent` (`VARCHAR(255)`, NULL)
+  - `ip_address` (`VARCHAR(64)`, NULL)
+- **Constraints & Indexes**:
+  - Unique index `ix_refresh_tokens_token_hash` on `token_hash`; indexes on `user_id`, `family_id`, `expires_at`.
+  - Check constraints `ck_refresh_tokens_token_hash_sha256_len` (`char_length(token_hash) = 64`) and `ck_refresh_tokens_expires_after_created` (`expires_at > created_at`).
 
 ---
 
@@ -12,6 +29,23 @@
 4. **Structured Attributes**: PostgreSQL `JSONB` for flexible electronics specifications, category attribute templates, and audit snapshots.
 5. **Timestamps & Deletion Rules**: Every table uses timezone-aware UTC timestamps (`TIMESTAMPTZ` `created_at`, `updated_at`). Master entities use `is_active` for safe deactivation; parent FKs use `RESTRICT` or `SET NULL` where appropriate to protect historical records. Financial ledger and finalized invoice tables are **append-only / immutable**.
 6. **Separation of Concerns**: `products` does **not** store inventory stock quantities—stock levels, movements, and serial/IMEI tracking live in the `inventory` module so multi-branch stock and atomic locking stay cleanly separated.
+
+### 2.5 `refresh_tokens` (Day 5C)
+- **Purpose**: Server-side session persistence for opaque refresh tokens supporting rotation, expiration, logout revocation, and family-wide reuse detection.
+- **Columns**:
+  - `id` (`UUID`, PK)
+  - `user_id` (`UUID`, FK $\rightarrow$ `users.id` `ON DELETE CASCADE`, NOT NULL, INDEX)
+  - `token_hash` (`VARCHAR(64)`, NOT NULL, UNIQUE, INDEX — SHA-256 hex digest; raw tokens are never stored)
+  - `family_id` (`UUID`, NOT NULL, INDEX — groups rotated tokens belonging to the same login session)
+  - `replaced_by_token_id` (`UUID`, FK $\rightarrow$ `refresh_tokens.id` `ON DELETE SET NULL`, NULL)
+  - `expires_at` (`TIMESTAMPTZ`, NOT NULL, INDEX)
+  - `created_at` (`TIMESTAMPTZ`, NOT NULL, DEFAULT `now()`)
+  - `revoked_at` (`TIMESTAMPTZ`, NULL)
+  - `user_agent` (`VARCHAR(255)`, NULL)
+  - `ip_address` (`VARCHAR(64)`, NULL)
+- **Constraints & Indexes**:
+  - Unique index `ix_refresh_tokens_token_hash` on `token_hash`; indexes on `user_id`, `family_id`, `expires_at`.
+  - Check constraints `ck_refresh_tokens_token_hash_sha256_len` (`char_length(token_hash) = 64`) and `ck_refresh_tokens_expires_after_created` (`expires_at > created_at`).
 
 ---
 
@@ -92,6 +126,23 @@
   - `ck_users_full_name_not_empty`, `ck_users_email_normalized` (`email = lower(btrim(email)) AND char_length(email) > 3`), `ck_users_role_not_empty`.
   - Indexes on `is_active` and `role`.
 
+### 2.5 `refresh_tokens` (Day 5C)
+- **Purpose**: Server-side session persistence for opaque refresh tokens supporting rotation, expiration, logout revocation, and family-wide reuse detection.
+- **Columns**:
+  - `id` (`UUID`, PK)
+  - `user_id` (`UUID`, FK $\rightarrow$ `users.id` `ON DELETE CASCADE`, NOT NULL, INDEX)
+  - `token_hash` (`VARCHAR(64)`, NOT NULL, UNIQUE, INDEX — SHA-256 hex digest; raw tokens are never stored)
+  - `family_id` (`UUID`, NOT NULL, INDEX — groups rotated tokens belonging to the same login session)
+  - `replaced_by_token_id` (`UUID`, FK $\rightarrow$ `refresh_tokens.id` `ON DELETE SET NULL`, NULL)
+  - `expires_at` (`TIMESTAMPTZ`, NOT NULL, INDEX)
+  - `created_at` (`TIMESTAMPTZ`, NOT NULL, DEFAULT `now()`)
+  - `revoked_at` (`TIMESTAMPTZ`, NULL)
+  - `user_agent` (`VARCHAR(255)`, NULL)
+  - `ip_address` (`VARCHAR(64)`, NULL)
+- **Constraints & Indexes**:
+  - Unique index `ix_refresh_tokens_token_hash` on `token_hash`; indexes on `user_id`, `family_id`, `expires_at`.
+  - Check constraints `ck_refresh_tokens_token_hash_sha256_len` (`char_length(token_hash) = 64`) and `ck_refresh_tokens_expires_after_created` (`expires_at > created_at`).
+
 ---
 
 ## 3. High-Level Entity Relationship Diagram (Full Target System)
@@ -139,6 +190,23 @@ erDiagram
     PAYMENTS ||--o| JOURNAL_ENTRIES : posts
 ```
 
+### 2.5 `refresh_tokens` (Day 5C)
+- **Purpose**: Server-side session persistence for opaque refresh tokens supporting rotation, expiration, logout revocation, and family-wide reuse detection.
+- **Columns**:
+  - `id` (`UUID`, PK)
+  - `user_id` (`UUID`, FK $\rightarrow$ `users.id` `ON DELETE CASCADE`, NOT NULL, INDEX)
+  - `token_hash` (`VARCHAR(64)`, NOT NULL, UNIQUE, INDEX — SHA-256 hex digest; raw tokens are never stored)
+  - `family_id` (`UUID`, NOT NULL, INDEX — groups rotated tokens belonging to the same login session)
+  - `replaced_by_token_id` (`UUID`, FK $\rightarrow$ `refresh_tokens.id` `ON DELETE SET NULL`, NULL)
+  - `expires_at` (`TIMESTAMPTZ`, NOT NULL, INDEX)
+  - `created_at` (`TIMESTAMPTZ`, NOT NULL, DEFAULT `now()`)
+  - `revoked_at` (`TIMESTAMPTZ`, NULL)
+  - `user_agent` (`VARCHAR(255)`, NULL)
+  - `ip_address` (`VARCHAR(64)`, NULL)
+- **Constraints & Indexes**:
+  - Unique index `ix_refresh_tokens_token_hash` on `token_hash`; indexes on `user_id`, `family_id`, `expires_at`.
+  - Check constraints `ck_refresh_tokens_token_hash_sha256_len` (`char_length(token_hash) = 64`) and `ck_refresh_tokens_expires_after_created` (`expires_at > created_at`).
+
 ---
 
 ## 4. Planned Domain Entities (Upcoming Phases)
@@ -146,7 +214,6 @@ erDiagram
 ### 4.1 Identity, Auth & Staff (Remaining Tables)
 - **`roles`, `permissions`, `role_permissions`**: `id`, `name` (`super_admin`, `store_manager`, `cashier`, `inventory_clerk`, `accountant`, `delivery_staff`), `permission_code` (`pos:create`, `accounting:read`, etc.).
 - **`staff_profiles`**: `id`, `user_id` (FK), `role_id` (FK), `branch_id` (FK), `employee_code`, `designation`, `joined_at`, timestamps.
-- **`refresh_tokens`**: `id`, `user_id` (FK), `token_hash`, `family_id`, `expires_at`, `revoked_at`, `user_agent`, `ip_address`, `created_at`.
 - **`audit_logs`**: `id` (`BIGINT`), `actor_user_id` (FK), `action`, `entity_type`, `entity_id`, `before_json` (`JSONB`), `after_json` (`JSONB`), `created_at`.
 
 ### 4.2 Store Settings & Geography

@@ -1,4 +1,6 @@
 from functools import lru_cache
+from typing import Literal
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -18,9 +20,23 @@ class Settings(BaseSettings):
 
     # PostgreSQL / SQLAlchemy configuration
     database_url: str | None = Field(default=None)
+    test_database_url: str | None = Field(default=None)
     db_echo: bool = Field(default=False)
     db_pool_size: int = Field(default=5, ge=1)
     db_max_overflow: int = Field(default=10, ge=0)
+
+    # JWT & Refresh Token configuration
+    jwt_secret_key: str | None = Field(default=None)
+    jwt_algorithm: str = Field(default="HS256")
+    access_token_expire_minutes: int = Field(default=15, ge=1, le=1440)
+    refresh_token_expire_days: int = Field(default=14, ge=1, le=90)
+
+    # Refresh cookie configuration
+    refresh_cookie_name: str = Field(default="de_refresh_token")
+    refresh_cookie_path: str = Field(default="/api/v1/auth")
+    refresh_cookie_secure: bool = Field(default=False)
+    refresh_cookie_samesite: Literal["lax", "strict", "none"] = Field(default="lax")
+    refresh_cookie_domain: str | None = Field(default=None)
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -45,6 +61,16 @@ class Settings(BaseSettings):
             self.database_url
             and self.database_url.strip()
             and "YOUR_POSTGRES_PASSWORD" not in self.database_url
+        )
+
+    @property
+    def is_jwt_configured(self) -> bool:
+        """Return True when JWT_SECRET_KEY is configured and not a placeholder."""
+        return bool(
+            self.jwt_secret_key
+            and self.jwt_secret_key.strip()
+            and "CHANGE_ME" not in self.jwt_secret_key
+            and len(self.jwt_secret_key.strip()) >= 32
         )
 
 

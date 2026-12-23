@@ -166,6 +166,70 @@ This log records daily development sessions, architectural decisions, open quest
 
 ---
 
+## Day 5B + 5C + 5D – Complete Backend Authentication, Session Management & RBAC
+**Date**: 2026-12-22  
+**Phase**: Phase 1 (Authentication, Refresh Rotation & Role-Based Authorization)
+
+### Activities Completed
+1. Added `PyJWT==2.15.1` and `email-validator==2.4.0` to `backend/requirements.txt` and `httpx==0.29.0` to `backend/requirements-dev.txt`; installed into `backend/.venv`.
+2. Updated `backend/.env.example` and `backend/app/core/config.py` with `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS`, `REFRESH_COOKIE_*`, and optional `TEST_DATABASE_URL` settings; generated a local dev `JWT_SECRET_KEY` in private `backend/.env`.
+3. Created `RefreshToken` SQLAlchemy 2.x model (`backend/app/models/refresh_token.py`), wired `User.refresh_tokens` relationship, registered in `backend/app/models/__init__.py`, and generated + applied Alembic migration `6989e1363d9e_create_refresh_tokens_table.py` (`alembic current` -> `6989e1363d9e (head)`).
+4. Extended `backend/app/core/security.py` with `create_access_token()`, `decode_access_token()`, `generate_refresh_token()`, and `hash_refresh_token()` (SHA-256).
+5. Created `backend/app/schemas/auth.py` (`RegisterRequest`, `LoginRequest`, `UserPublicResponse`, `TokenResponse`, `RefreshResponse`, `LogoutResponse`) and `backend/app/services/auth_service.py` (`register_customer`, `authenticate_user`, `rotate_refresh_token` with `SELECT ... FOR UPDATE` & family reuse revocation, `revoke_refresh_token`).
+6. Created `backend/app/core/dependencies.py` (`get_current_user`, `get_current_active_user`, `require_roles`, `verify_csrf_origin`), `backend/app/api/auth.py` (`/api/v1/auth/register`, `/login`, `/me`, `/refresh`, `/logout`), and `backend/app/api/access_demo.py` (`/api/v1/access-check/{customer,staff,admin}`), mounted in `backend/app/api/router.py`.
+7. Added `WindowsSelectorEventLoopPolicy()` guard in `backend/app/main.py` for Windows `--loop none` compatibility; noted `uvicorn --reload` also uses `SelectorEventLoop`.
+8. Created `backend/tests/conftest.py` (auto-provisions isolated `dariyalal_electronics_test` database so dev data is never modified) and `backend/tests/test_auth_and_rbac.py`.
+9. Updated `docs/PROJECT_CONTEXT.md`, `docs/API_DOCUMENTATION.md`, `docs/DATABASE_SCHEMA.md`, and `docs/DEVELOPMENT_LOG.md`.
+
+### Decisions / Trade-offs
+- **Strict Role-Escalation Rejection on Public Registration**: `RegisterRequest` sets `extra="forbid"` (`422` if `role` is supplied) AND `register_customer` hardcodes `UserRole.CUSTOMER.value`.
+- **Database-Backed Authorization**: `require_roles` always reads `user.role` and `user.is_active` from PostgreSQL rather than trusting JWT role claims.
+- **Windows Event Loop Behavior**: `uvicorn 0.57.0` without `--reload` defaults to `ProactorEventLoop` on Windows, which `psycopg` async rejects; running with `--reload` (dev) or `--loop none` (using `WindowsSelectorEventLoopPolicy` in `app/main.py`) uses `SelectorEventLoop` cleanly.
+
+### Tests Run & Verification
+- `.\.venv\Scripts\alembic.exe upgrade head` & `alembic current`: passed (`6989e1363d9e (head)`).
+- `.\.venv\Scripts\python.exe -m pytest -v`: **30 passed in 7.10s** (11 new auth/RBAC/session tests against isolated `dariyalal_electronics_test` + 7 catalogue tests + 12 Day 5A user/security tests).
+- Live Uvicorn (`--reload`) check: `GET /api/v1/health/db` returned HTTP `200` (`connected`); unauthenticated `/api/v1/auth/me` and `/api/v1/access-check/admin` returned HTTP `401`.
+
+### Pending Manual Steps
+- Rotate `JWT_SECRET_KEY` and set `REFRESH_COOKIE_SECURE=true` before any production HTTPS deployment.
+
+### Next Session Plan (Day 6)
+- Implement Phase 2 store/catalogue schemas, services, and endpoints (or frontend authentication pages, depending on milestone selection).
+
+---
+
+## Day 6 – Product Catalogue APIs
+**Date**: 2026-12-23  
+**Phase**: Phase 2 (Categories, Brands & Products REST APIs)
+
+### Activities Completed
+1. Created Pydantic catalogue & pagination schemas in `backend/app/schemas/catalogue.py` (`CategoryCreate`, `CategoryUpdate`, `CategoryResponse`, `BrandCreate`, `BrandUpdate`, `BrandResponse`, `ProductCreate`, `ProductUpdate`, `ProductListItemResponse`, `ProductDetailResponse`, `PaginatedResponse`, `PaginationMeta`) with `Decimal` price validation and automatic slug generation/normalization.
+2. Implemented catalogue business service in `backend/app/services/catalogue_service.py`:
+   - Efficient SQL `COUNT` + `OFFSET`/`LIMIT` pagination, `selectinload` eager loading for `category` and `brand`, search by name/model number, filtering (`category_id`, `brand_id`, `min_price`, `max_price`), and sorting (`newest`, `name_asc`, `name_desc`, `price_asc`, `price_desc`).
+   - Safe soft deactivation for categories (blocked with `409` if active products or subcategories depend on it), brands (preserves product relationships), and products (`is_active = False`).
+   - Partial `PUT` updates via `model_fields_set` preserving omitted fields.
+3. Implemented `backend/app/api/categories.py`, `backend/app/api/brands.py`, and `backend/app/api/products.py`, mounted in `backend/app/api/router.py`, and registered `CatalogueServiceError` handler in `backend/app/main.py`.
+4. Guarded all `POST`, `PUT`, `DELETE` endpoints with `require_roles(UserRole.ADMIN, UserRole.STAFF)`.
+5. Updated `backend/tests/conftest.py` cleanup and added `backend/tests/test_catalogue_apis.py` covering public listings, search/filters/sorting, create/update/duplicate/FK validation, soft deactivation, and RBAC restrictions.
+6. Updated `docs/API_DOCUMENTATION.md`, `docs/PROJECT_CONTEXT.md`, and `docs/DEVELOPMENT_LOG.md`.
+
+### Decisions / Trade-offs
+- **No Schema Changes Needed**: Reused Day 4 `categories`, `brands`, and `products` tables untouched (`alembic current` remains `6989e1363d9e`).
+- **Category Deactivation Guard**: `DELETE /api/v1/categories/{category_id}` blocks deactivation (`409 Conflict`) while active products or subcategories remain linked, preventing inaccessible active products in public queries.
+
+### Tests Run & Verification
+- `.\.venv\Scripts\python.exe -m pytest -v`: **34 passed in 10.14s** across `test_catalogue_apis.py`, `test_auth_and_rbac.py`, `test_catalogue_models.py`, and `test_user_and_security.py` using the isolated `dariyalal_electronics_test` database.
+- Live Uvicorn (`--reload`) check: `GET /api/v1/categories`, `GET /api/v1/brands`, `GET /api/v1/products` returned `HTTP 200`; unauthenticated `POST /api/v1/products` returned `HTTP 401`.
+
+### Pending Manual Steps
+- None for Day 6.
+
+### Next Session Plan (Day 7)
+- Proceed with the next scheduled module (e.g., frontend auth/catalogue UI or store serviceability/inventory foundation).
+
+---
+
 ## Session Log Template (Copy for Future Days)
 ```markdown
 ## Day N – <Session Title>
