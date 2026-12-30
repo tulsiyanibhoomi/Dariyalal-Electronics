@@ -230,6 +230,69 @@ This log records daily development sessions, architectural decisions, open quest
 
 ---
 
+## Day 7 – Customer-Facing React Storefront
+**Date**: 2026-12-29  
+**Phase**: Phase 2 (Customer Storefront UI & Live Catalogue Integration)
+
+### Activities Completed
+1. Installed `react-router-dom` and Tailwind CSS (`tailwindcss`, `@tailwindcss/vite`) in `frontend/` and configured `frontend/vite.config.ts`, `frontend/index.html`, and `frontend/src/styles/index.css`.
+2. Created TypeScript interfaces matching live FastAPI schemas (`frontend/src/types/catalogue.ts`), store constants (`frontend/src/constants/store.ts`), INR/discount/specification formatters (`frontend/src/utils/format.ts`), and typed `fetch` API services (`frontend/src/services/api/client.ts`, `frontend/src/services/api/catalogue.ts`).
+3. Created reusable UI components in `frontend/src/components/`: `Icons.tsx`, `ProductCard.tsx`, `Pagination.tsx`, and `StateFeedback.tsx` (`ProductGridSkeleton`, `CategoryGridSkeleton`, `ErrorBanner`, `EmptyState`).
+4. Implemented responsive `StorefrontLayout` (`frontend/src/layouts/StorefrontLayout.tsx`) with Dariyalal Electronics branding, Home/Products/Contact navigation, integrated search bar, mobile drawer, and showroom footer.
+5. Implemented storefront pages in `frontend/src/features/storefront/` and wired routing in `frontend/src/App.tsx`:
+   - `HomePage.tsx`: Hero with "Shop Now" CTA, live Categories grid (`GET /api/v1/categories`), Featured Arrivals grid (`GET /api/v1/products?page=1&page_size=4&sort=newest`), and Showroom Contact section (`#contact`).
+   - `ProductsPage.tsx`: URL-synced catalogue page with backend-driven search (name/model number), category filter, brand filter (`GET /api/v1/brands`), min/max selling price filter, sorting (`newest`, `price_asc`, `price_desc`, `name_asc`, `name_desc`), pagination, and loading/error/empty states.
+   - `ProductDetailPage.tsx`: Product detail view (`GET /api/v1/products/{id}` and `/products/slug/{slug}`) showing brand, category, SKU, model number, selling price, MRP/discount, description, technical specifications table, warranty info, optional image rendering, and graceful 404 handling.
+
+### Decisions / Trade-offs
+- **Native `fetch` API Client with `AbortController`**: Avoided extra HTTP libraries while ensuring stale in-flight search/filter requests cancel cleanly.
+- **No Hardcoded or Fake Products**: All categories, brands, and products come from FastAPI; when the local dev database is empty, pages render honest empty states.
+
+### Tests Run & Verification
+- `npm.cmd run build` (`tsc -b && vite build`): passed (`53` modules transformed, `dist/assets/index-Dxb8DlU4.css` `31.38 kB`, `dist/assets/index-_l-rktzg.js` `307.99 kB`, built in `1.71s`).
+- Live Dev Servers (`uvicorn --reload` on `:8000` + `vite` on `:5173`):
+  - Vite served `/` and `/products` with `HTTP 200`.
+  - CORS-enabled requests from `Origin: http://127.0.0.1:5173` returned `HTTP 200` for `/api/v1/categories`, `/api/v1/brands`, and `/api/v1/products?page=1&page_size=12&search=Bravia&min_price=1000&max_price=50000&sort=price_asc`, and `HTTP 404` (`{"detail":"Product not found."}`) for an unknown UUID.
+- Interactive Chrome DevTools browser inspection could not run because Chrome remote debugging (`DevToolsActivePort`) was not active on this machine.
+
+### Pending Manual Steps
+- Optionally run backend & frontend locally to visually inspect the storefront in a browser, or seed real showroom products via admin APIs when ready.
+
+### Next Session Plan (Day 8)
+- Continue Phase 2/1 integration (e.g., frontend authentication UI or store serviceability/admin catalogue management per roadmap).
+
+---
+
+## Sample Database Seed Setup (Development & Testing)
+**Date**: 2026-12-29  
+**Script**: `scripts/seed_dev_data.py`
+
+### Activities Completed
+1. Created idempotent development seed script `scripts/seed_dev_data.py` reusing `app.core.database.get_session_factory()`, `app.core.security.hash_password()`, and `Category`, `Brand`, `Product`, `User`, `UserRole` models without modifying models, APIs, or migrations.
+2. Documented `SEED_ADMIN_FULL_NAME`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, and `SEED_ADMIN_PHONE` placeholders in `backend/.env.example`, and configured development admin environment variables in private `backend/.env` (never committed or hardcoded).
+3. Seeded fictional development/test sample records:
+   - **Categories (5)**: Televisions, Refrigerators, Washing Machines, Air Conditioners, Kitchen Appliances
+   - **Brands (5)**: Samsung, LG, Sony, Whirlpool, Bosch
+   - **Products (10)**: 2 sample electronics products per category across all 5 brands (`DEV-*` SKUs)
+   - **Admin User (1)**: Created only when no `ADMIN` user exists in `users`
+
+### Usage Command
+From `backend/`:
+```powershell
+.\.venv\Scripts\python.exe ..\scripts\seed_dev_data.py
+```
+Or from repository root:
+```powershell
+.\backend\.venv\Scripts\python.exe .\scripts\seed_dev_data.py
+```
+
+### Verification Results
+- **Run 1**: Inserted `categories=5`, `brands=5`, `products=10`, `admin_users=1`; verified all 10 product-category and product-brand links.
+- **Run 2 (Idempotency)**: Inserted `0` across all entities (`already_present`: categories `5`, brands `5`, products `10`, admin_users `1`), confirming existing records are never duplicated or overwritten.
+- **Live FastAPI Check**: `GET /api/v1/categories`, `GET /api/v1/brands`, `GET /api/v1/products`, and `GET /api/v1/products/slug/sony-bravia-43-inch-4k-ultra-hd-google-tv` returned the seeded counts and nested category/brand objects.
+
+---
+
 ## Session Log Template (Copy for Future Days)
 ```markdown
 ## Day N – <Session Title>

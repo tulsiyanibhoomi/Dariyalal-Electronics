@@ -51,6 +51,7 @@ This roadmap breaks the **Dariyalal Electronics** platform into **8 incremental,
   - Component/Playwright test for browsing, filtering, and checking Morbi vs. non-serviceable pincode.
 - **Completion Criteria**:
   - Admin can create a multi-variant electronics product with images and GST slab; any visitor can browse/search the catalogue and test pincode serviceability.
+- **Progress Note (Day 6–7)**: Backend Category/Brand/Product APIs and Customer Storefront UI (Home, Catalogue with search/filters/sorting/pagination, and Product Details) are implemented; serviceability, media uploads, and Admin UI remain pending for subsequent sessions.
 
 ---
 
